@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NEON HOVER — Endless Hover-Racer</title>
+<style>
+  :root {
+    --neon-cyan: #00f6ff;
+    --neon-magenta: #ff2bd6;
+    --neon-yellow: #ffe95c;
+    --bg-deep: #05010f;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg-deep); }
+  body { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: #dff9ff; }
+  canvas { display: block; }
+
+  /* ---------- HUD ---------- */
+  #hud {
+    position: fixed; inset: 0; pointer-events: none;
+    display: none; z-index: 10;
+    user-select: none;
+  }
+  .hud-panel {
+    position: absolute; top: 18px; left: 20px;
+    text-shadow: 0 0 8px rgba(0,246,255,.9), 0 0 24px rgba(0,246,255,.5);
+    letter-spacing: .12em;
+  }
+  .hud-label { font-size: 11px; opacity: .65; text-transform: uppercase; }
+  #score { font-size: 34px; font-weight: 700; color: var(--neon-cyan); }
+  #best  { font-size: 13px; color: #9beaf3; margin-top: 2px; }
+  #speedBox {
+    position: absolute; top: 18px; right: 96px; text-align: right;
+    text-shadow: 0 0 8px rgba(255,43,214,.9);
+  }
+  #speed { font-size: 26px; font-weight: 700; color: var(--neon-magenta); letter-spacing: .1em; }
+  #combo {
+    position: absolute; top: 92px; right: 20px; text-align: right;
+    font-size: 20px; font-weight: 700; color: var(--neon-yellow);
+    text-shadow: 0 0 10px rgba(255,233,92,.9);
+    opacity: 0; transition: opacity .25s;
+  }
+  #cooldownWrap {
+    position: absolute; bottom: 26px; left: 50%; transform: translateX(-50%);
+    width: 220px; height: 8px; border: 1px solid rgba(0,246,255,.5);
+    border-radius: 6px; overflow: hidden; background: rgba(0,20,30,.55);
+    box-shadow: 0 0 12px rgba(0,246,255,.35);
+  }
+  #cooldownFill {
+    height: 100%; width: 100%;
+    background: linear-gradient(90deg, var(--neon-cyan), var(--neon-magenta));
+    transition: width .05s linear;
+  }
+  #cooldownLabel {
+    position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%);
+    font-size: 10px; letter-spacing: .25em; opacity: .6; text-transform: uppercase;
+  }
+  #muteBtn {
+    position: fixed; top: 16px; right: 18px; z-index: 40;
+    pointer-events: auto; cursor: pointer;
+    background: rgba(5,10,25,.6); color: var(--neon-cyan);
+    border: 1px solid rgba(0,246,255,.6); border-radius: 8px;
+    padding: 8px 12px; font-size: 13px; letter-spacing: .1em;
+    text-shadow: 0 0 8px rgba(0,246,255,.8);
+  }
+  #muteBtn:hover { background: rgba(0,246,255,.15); }
+
+  /* ---------- Overlays ---------- */
+  .overlay {
+    position: fixed; inset: 0; z-index: 20;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(ellipse at center, rgba(10,2,30,.55) 0%, rgba(3,0,10,.88) 100%);
+    text-align: center; user-select: none;
+  }
+  .overlay h1 {
+    font-size: clamp(38px, 7vw, 76px); font-weight: 800; letter-spacing: .18em;
+    color: #fff;
+    text-shadow: 0 0 12px var(--neon-cyan), 0 0 40px var(--neon-cyan), 0 0 90px rgba(0,246,255,.6);
+    margin-bottom: 8px;
+  }
+  .overlay h1 .accent { color: var(--neon-magenta); text-shadow: 0 0 12px var(--neon-magenta), 0 0 40px var(--neon-magenta); }
+  .overlay p.sub { font-size: 15px; letter-spacing: .22em; opacity: .75; margin-bottom: 34px; text-transform: uppercase; }
+  .overlay .keys {
+    font-size: 13px; line-height: 1.9; letter-spacing: .08em; opacity: .8; margin-bottom: 36px;
+  }
+  .overlay .keys b { color: var(--neon-yellow); text-shadow: 0 0 8px rgba(255,233,92,.8); }
+  .neon-btn {
+    pointer-events: auto; cursor: pointer;
+    font-size: 18px; font-weight: 700; letter-spacing: .3em; text-transform: uppercase;
+    color: var(--neon-cyan); background: transparent;
+    border: 2px solid var(--neon-cyan); border-radius: 10px;
+    padding: 14px 46px;
+    text-shadow: 0 0 10px rgba(0,246,255,.9);
+    box-shadow: 0 0 18px rgba(0,246,255,.4), inset 0 0 12px rgba(0,246,255,.15);
+    transition: all .18s ease;
+  }
+  .neon-btn:hover {
+    color: #04121a; background: var(--neon-cyan);
+    box-shadow: 0 0 34px rgba(0,246,255,.9);
+  }
+  #finalScore { font-size: 22px; margin-bottom: 6px; color: var(--neon-yellow); text-shadow: 0 0 12px rgba(255,233,92,.9); letter-spacing: .1em; }
+  #newBest { font-size: 15px; color: var(--neon-magenta); text-shadow: 0 0 12px var(--neon-magenta); letter-spacing: .25em; margin-bottom: 24px; display: none; }
+  #pauseOverlay h1 { font-size: clamp(28px, 5vw, 52px); }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<div id="hud">
+  <div class="hud-panel">
+    <div class="hud-label">Score</div>
+    <div id="score">0</div>
+    <div id="best">BEST 0</div>
+  </div>
+  <div id="speedBox">
+    <div class="hud-label">Velocity</div>
+    <div id="speed">0</div>
+  </div>
+  <div id="combo">COMBO x1.0</div>
+  <div id="cooldownLabel">Jump / Boost — Space</div>
+  <div id="cooldownWrap"><div id="cooldownFill"></div></div>
+</div>
+<button id="muteBtn">&#x1f50a; SOUND</button>
+
+<div id="startOverlay" class="overlay">
+  <h1>NEON <span class="accent">HOVER</span></h1>
+  <p class="sub">Endless Hover-Racer</p>
+  <div class="keys">
+    <b>&#x2190; &#x2192;</b> / <b>A D</b> / <b>Mouse drag</b> — steer<br>
+    <b>SPACE</b> — jump &amp; boost<br>
+    <b>P</b> / <b>ESC</b> — pause &nbsp;&nbsp; <b>M</b> — mute
+  </div>
+  <button id="playBtn" class="neon-btn">Play</button>
+</div>
+
+<div id="gameOverOverlay" class="overlay hidden">
+  <h1>WRECKED</h1>
+  <div id="finalScore">SCORE 0</div>
+  <div id="newBest">&#x2605; NEW BEST &#x2605;</div>
+  <button id="restartBtn" class="neon-btn">Restart</button>
+</div>
+
+<div id="pauseOverlay" class="overlay hidden">
+  <h1>PAUSED</h1>
+  <p class="sub">Press P or ESC to resume</p>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+// ---------------------------------------------------------------- constants
+const TRACK_HALF   = 13;      // playable half-width
+const PLAYER_Z     = 2;       // ship z position
+const SPAWN_Z      = -340;    // where obstacles appear
+const KILL_Z       = 18;      // recycle behind camera
+const GRAVITY      = -30;
+const JUMP_VEL     = 12.5;
+const BOOST_TIME   = 0.9;
+const JUMP_CD      = 1.6;
+const BASE_SPEED   = 38;
+const SPEED_GAIN   = 0.021;   // units/s gained per elapsed second
+const MAX_SPEED    = 128;
+const BEST_KEY     = 'neonHoverBest';
+
+const COL = {
+  cyan:    0x00f6ff,
+  magenta: 0xff2bd6,
+  yellow:  0xffe95c,
+  purple:  0x7a2bff,
+  bg:      0x05010f
+};
+
+// ---------------------------------------------------------------- dom
+const $ = (id) => document.getElementById(id);
+const scoreEl = $('score'), bestEl = $('best'), speedEl = $('speed'),
+      comboEl = $('combo'), cooldownFill = $('cooldownFill'),
+      hudEl = $('hud'), startOverlay = $('startOverlay'),
+      gameOverOverlay = $('gameOverOverlay'), pauseOverlay = $('pauseOverlay'),
+      finalScoreEl = $('finalScore'), newBestEl = $('newBest'),
+      muteBtn = $('muteBtn');
+
+// ---------------------------------------------------------------- renderer / scene
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(COL.bg);
+scene.fog = new THREE.Fog(COL.bg, 50, 320);
+
+const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 900);
+camera.position.set(0, 5.2, 11);
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ---------------------------------------------------------------- lights
+scene.add(new THREE.HemisphereLight(0x3a2a6a, 0x05010f, 0.9));
+const shipLight = new THREE.PointLight(COL.cyan, 60, 40, 1.8);
+scene.add(shipLight);
+const rearLight = new THREE.PointLight(COL.magenta, 40, 34, 1.8);
+scene.add(rearLight);
+
+// ---------------------------------------------------------------- starfield
+const starGeo = new THREE.BufferGeometry();
+{
+  const N = 1600, pos = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) {
+    const r = 380 + Math.random() * 320;
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(2 * Math.random() - 1);
+    pos[i * 3]     = r * Math.sin(phi) * Math.cos(theta);
+    pos[i * 3 + 1] = Math.abs(r * Math.cos(phi)) * 0.7 + 6;
+    pos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta) - 150;
+  }
+  starGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+}
+const starMat = new THREE.PointsMaterial({ color: 0xbfe8ff, size: 1.7, sizeAttenuation: true, fog: false, transparent: true, opacity: 0.9 });
+const stars = new THREE.Points(starGeo, starMat);
+scene.add(stars);
+
+// ---------------------------------------------------------------- neon grid floor (procedural canvas texture)
+function makeGridTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#06021a';
+  g.fillRect(0, 0, 256, 256);
+  g.strokeStyle = 'rgba(0,246,255,0.9)';
+  g.lineWidth = 3;
+  g.strokeRect(1.5, 1.5, 253, 253);
+  g.strokeStyle = 'rgba(255,43,214,0.35)';
+  g.lineWidth = 1.5;
+  g.beginPath();
+  g.moveTo(128, 0); g.lineTo(128, 256);
+  g.moveTo(0, 128); g.lineTo(256, 128);
+  g.stroke();
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(16, 160);
+  tex.anisotropy = 4;
+  return tex;
+}
+const gridTex = makeGridTexture();
+const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(128, 1280),
+  new THREE.MeshBasicMaterial({ map: gridTex })
+);
+floor.rotation.x = -Math.PI / 2;
+floor.position.set(0, 0, -560);
+scene.add(floor);
+
+// track edge glow rails
+const railMat = new THREE.MeshBasicMaterial({ color: COL.magenta });
+const railGeo = new THREE.BoxGeometry(0.35, 0.35, 1280);
+for (const side of [-1, 1]) {
+  const rail = new THREE.Mesh(railGeo, railMat);
+  rail.position.set(side * (TRACK_HALF + 1.4), 0.2, -560);
+  scene.add(rail);
+}
+
+// side pylons for speed sensation (recycled)
+const pylonGeo = new THREE.BoxGeometry(0.5, 5, 0.5);
+const pylonMatC = new THREE.MeshBasicMaterial({ color: COL.cyan });
+const pylons = [];
+for (let i = 0; i < 24; i++) {
+  for (const side of [-1, 1]) {
+    const p = new THREE.Mesh(pylonGeo, side < 0 ? pylonMatC : railMat);
+    p.position.set(side * (TRACK_HALF + 4), 2.5, -i * 40 + 20);
+    scene.add(p);
+    pylons.push(p);
+  }
+}
+
+// ---------------------------------------------------------------- player ship (procedural)
+const ship = new THREE.Group();
+{
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x0d1b3a, metalness: 0.8, roughness: 0.25, emissive: 0x0a2a4a, emissiveIntensity: 0.6 });
+  const trimMat = new THREE.MeshBasicMaterial({ color: COL.cyan });
+  const glowMat = new THREE.MeshBasicMaterial({ color: COL.magenta });
+
+  const hull = new THREE.Mesh(new THREE.ConeGeometry(0.9, 3.2, 6), bodyMat);
+  hull.rotation.x = -Math.PI / 2;
+  ship.add(hull);
+
+  const cockpit = new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 10), trimMat);
+  cockpit.position.set(0, 0.32, -0.2);
+  cockpit.scale.set(1, 0.55, 1.5);
+  ship.add(cockpit);
+
+  const wingGeo = new THREE.BoxGeometry(2.6, 0.12, 1.1);
+  const wings = new THREE.Mesh(wingGeo, bodyMat);
+  wings.position.set(0, -0.1, 0.7);
+  ship.add(wings);
+
+  const edgeGeo = new THREE.BoxGeometry(2.7, 0.06, 0.14);
+  const edgeL = new THREE.Mesh(edgeGeo, glowMat);
+  edgeL.position.set(0, -0.06, 1.25);
+  ship.add(edgeL);
+
+  const finGeo = new THREE.BoxGeometry(0.1, 0.8, 1.0);
+  const fin = new THREE.Mesh(finGeo, bodyMat);
+  fin.position.set(0, 0.45, 1.0);
+  ship.add(fin);
+
+  const engGeo = new THREE.CylinderGeometry(0.22, 0.3, 0.5, 8);
+  for (const sx of [-0.7, 0.7]) {
+    const eng = new THREE.Mesh(engGeo, glowMat);
+    eng.rotation.x = Math.PI / 2;
+    eng.position.set(sx, -0.05, 1.25);
+    ship.add(eng);
+  }
+}
+ship.position.set(0, 0.9, PLAYER_Z);
+scene.add(ship);
+
+// ---------------------------------------------------------------- particles (pooled)
+const P_MAX = 900;
+const pPos = new Float32Array(P_MAX * 3);
+const pCol = new Float32Array(P_MAX * 3);
+const pVel = new Float32Array(P_MAX * 3);
+const pLife = new Float32Array(P_MAX);
+const pMaxLife = new Float32Array(P_MAX);
+for (let i = 0; i < P_MAX; i++) pPos[i * 3 + 1] = -9999;
+const pGeo = new THREE.BufferGeometry();
+pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+pGeo.setAttribute('color', new THREE.BufferAttribute(pCol, 3));
+const pMat = new THREE.PointsMaterial({ size: 0.38, vertexColors: true, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+const points = new THREE.Points(pGeo, pMat);
+points.frustumCulled = false;
+scene.add(points);
+let pCursor = 0;
+const _tmpColor = new THREE.Color();
+
+function spawnParticle(x, y, z, vx, vy, vz, colorHex, life) {
+  const i = pCursor;
+  pCursor = (pCursor + 1) % P_MAX;
+  pPos[i * 3] = x; pPos[i * 3 + 1] = y; pPos[i * 3 + 2] = z;
+  pVel[i * 3] = vx; pVel[i * 3 + 1] = vy; pVel[i * 3 + 2] = vz;
+  _tmpColor.setHex(colorHex);
+  pCol[i * 3] = _tmpColor.r; pCol[i * 3 + 1] = _tmpColor.g; pCol[i * 3 + 2] = _tmpColor.b;
+  pLife[i] = life; pMaxLife[i] = life;
+}
+function burst(pos, colorHex, count, power) {
+  for (let n = 0; n < count; n++) {
+    const a = Math.random() * Math.PI * 2;
+    const b = Math.acos(2 * Math.random() - 1);
+    const s = (0.4 + Math.random()) * power;
+    spawnParticle(
+      pos.x, pos.y, pos.z,
+      Math.sin(b) * Math.cos(a) * s,
+      Math.cos(b) * s + power * 0.25,
+      Math.sin(b) * Math.sin(a) * s,
+      Math.random() < 0.5 ? colorHex : COL.yellow,
+      0.5 + Math.random() * 0.7
+    );
+  }
+}
+function updateParticles(dt) {
+  for (let i = 0; i < P_MAX; i++) {
+    if (pLife[i] <= 0) continue;
+    pLife[i] -= dt;
+    if (pLife[i] <= 0) { pPos[i * 3 + 1] = -9999; continue; }
+    pPos[i * 3]     += pVel[i * 3] * dt;
+    pPos[i * 3 + 1] += pVel[i * 3 + 1] * dt;
+    pPos[i * 3 + 2] += pVel[i * 3 + 2] * dt;
+    pVel[i * 3 + 1] -= 6 * dt;
+    const f = pLife[i] / pMaxLife[i];
+    pCol[i * 3] *= (0.92 + f * 0.08);
+    pCol[i * 3 + 1] *= (0.92 + f * 0.08);
+    pCol[i * 3 + 2] *= (0.92 + f * 0.08);
+  }
+  pGeo.attributes.position.needsUpdate = true;
+  pGeo.attributes.color.needsUpdate = true;
+}
+
+// ---------------------------------------------------------------- obstacles & orbs (pooled)
+const boxMatWall = new THREE.MeshBasicMaterial({ color: COL.magenta });
+const boxMatBlock = new THREE.MeshBasicMaterial({ color: COL.purple });
+const edgeMat = new THREE.MeshBasicMaterial({ color: COL.cyan });
+const orbGeo = new THREE.IcosahedronGeometry(0.55, 1);
+const orbMat = new THREE.MeshBasicMaterial({ color: COL.yellow });
+const orbWireMat = new THREE.MeshBasicMaterial({ color: COL.yellow, wireframe: true, transparent: true, opacity: 0.5 });
+
+const obstacles = [];   // { mesh, type, hw, h, active }
+const orbs = [];        // { mesh, active, spin }
+
+function makeObstacle(type) {
+  const g = new THREE.Group();
+  let hw = 1, h = 2;
+  if (type === 'wall') {                 // tall wall — steer around it
+    hw = 2.2 + Math.random() * 2.5; h = 7;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(hw * 2, h, 1.2), boxMatWall);
+    m.position.y = h / 2;
+    const top = new THREE.Mesh(new THREE.BoxGeometry(hw * 2 + 0.2, 0.18, 1.4), edgeMat);
+    top.position.y = h;
+    g.add(m, top);
+  } else if (type === 'block') {         // low block — jumpable
+    hw = 2.5 + Math.random() * 2.5; h = 1.5;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(hw * 2, h, 1.2), boxMatBlock);
+    m.position.y = h / 2;
+    const top = new THREE.Mesh(new THREE.BoxGeometry(hw * 2 + 0.2, 0.18, 1.4), edgeMat);
+    top.position.y = h;
+    g.add(m, top);
+  } else {                              // gate — pillars with a safe gap
+    hw = 3 + Math.random() * 2; h = 7;
+    const gap = hw;
+    const pillarGeo = new THREE.BoxGeometry(1.1, h, 1.2);
+    const pl = new THREE.Mesh(pillarGeo, boxMatWall); pl.position.set(-gap - 0.55, h / 2, 0);
+    const pr = new THREE.Mesh(pillarGeo, boxMatWall); pr.position.set(gap + 0.55, h / 2, 0);
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(gap * 2 + 2.2, 0.25, 1.2), edgeMat);
+    beam.position.y = h;
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(gap * 2, 0.14, 1.0), edgeMat);
+    bar.position.y = 0.9;
+    g.add(pl, pr, beam, bar);
+    hw = gap + 1.2; // collision approximated below as two pillar boxes
+  }
+  g.visible = false;
+  scene.add(g);
+  const o = { mesh: g, type, hw, h, active: false };
+  obstacles.push(o);
+  return o;
+}
+for (let i = 0; i < 26; i++) obstacles.push(makeObstacle(['wall', 'block', 'gate'][i % 3]));
+
+function makeOrb() {
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(orbGeo, orbMat));
+  g.add(new THREE.Mesh(orbGeo, orbWireMat));
+  g.visible = false;
+  scene.add(g);
+  const o = { mesh: g, active: false };
+  orbs.push(o);
+  return o;
+}
+for (let i = 0; i < 30; i++) orbs.push(makeOrb());
+
+// ---------------------------------------------------------------- audio (synth, Web Audio)
+let audioCtx = null, masterGain = null, muted = false;
+function ensureAudio() {
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    audioCtx = new AC();
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = muted ? 0 : 0.35;
+    masterGain.connect(audioCtx.destination);
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+function tone(freq0, freq1, dur, type, vol) {
+  if (!audioCtx || muted) return;
+  const t = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq0, t);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(freq1, 1), t + dur);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  osc.connect(g); g.connect(masterGain);
+  osc.start(t); osc.stop(t + dur + 0.02);
+}
+function noiseBurst(dur, vol) {
+  if (!audioCtx || muted) return;
+  const t = audioCtx.currentTime;
+  const len = Math.floor(audioCtx.sampleRate * dur);
+  const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const src = audioCtx.createBufferSource();
+  src.buffer = buf;
+  const g = audioCtx.createGain();
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(g); g.connect(masterGain);
+  src.start(t);
+}
+const sfx = {
+  orb:    () => tone(620, 1180, 0.16, 'sine', 0.5),
+  jump:   () => tone(240, 720, 0.22, 'square', 0.22),
+  crash:  () => { tone(300, 40, 0.6, 'sawtooth', 0.6); noiseBurst(0.5, 0.5); },
+  click:  () => tone(900, 500, 0.08, 'triangle', 0.3)
+};
+muteBtn.addEventListener('click', () => {
+  muted = !muted;
+  ensureAudio();
+  if (masterGain) masterGain.gain.value = muted ? 0 : 0.35;
+  muteBtn.innerHTML = muted ? '&#x1f507; MUTED' : '&#x1f50a; SOUND';
+});
+
+// ---------------------------------------------------------------- game state
+let state = 'start';           // start | playing | paused | over
+let best = 0;
+try { best = parseInt(localStorage.getItem(BEST_KEY) || '0', 10) || 0; } catch (e) { best = 0; }
+bestEl.textContent = 'BEST ' + best;
+
+const game = {
+  speed: BASE_SPEED, elapsed: 0, score: 0,
+  combo: 0, comboTimer: 0,
+  steer: 0, targetX: 0, shipY: 0, vy: 0, grounded: true,
+  cooldown: 0, boostTimer: 0,
+  spawnDist: 0, nextSpawn: 30, orbDist: 0, nextOrb: 20,
+  shake: 0, dragPX: 0, dragging: false
+};
+const keys = { left: false, right: false };
+
+function resetGame() {
+  game.speed = BASE_SPEED; game.elapsed = 0; game.score = 0;
+  game.combo = 0; game.comboTimer = 0;
+  game.steer = 0; game.targetX = 0; game.shipY = 0; game.vy = 0;
+  game.grounded = true; game.cooldown = 0; game.boostTimer = 0;
+  game.spawnDist = 0; game.nextSpawn = 40;
+  game.orbDist = 0; game.nextOrb = 25;
+  game.shake = 0;
+  for (const o of obstacles) { o.active = false; o.mesh.visible = false; }
+  for (const o of orbs) { o.active = false; o.mesh.visible = false; }
+  ship.position.set(0, 0.9, PLAYER_Z);
+  ship.rotation.set(0, 0, 0);
+  camera.position.set(0, 5.2, 11);
+}
+
+function multiplier() { return 1 + Math.min(game.combo, 8) * 0.5; }
+
+function showOverlay(el) {
+  startOverlay.classList.add('hidden');
+  gameOverOverlay.classList.add('hidden');
+  pauseOverlay.classList.add('hidden');
+  if (el) el.classList.remove('hidden');
+}
+function startGame() {
+  ensureAudio(); sfx.click();
+  resetGame();
+  state = 'playing';
+  hudEl.style.display = 'block';
+  showOverlay(null);
+}
+function gameOver() {
+  state = 'over';
+  sfx.crash();
+  burst(ship.position, COL.magenta, 90, 9);
+  burst(ship.position, COL.cyan, 50, 6);
+  game.shake = 1;
+  const s = Math.floor(game.score);
+  const isBest = s > best;
+  if (isBest) {
+    best = s;
+    try { localStorage.setItem(BEST_KEY, String(best)); } catch (e) { /* ignore */ }
+  }
+  finalScoreEl.textContent = 'SCORE ' + s;
+  newBestEl.style.display = isBest ? 'block' : 'none';
+  bestEl.textContent = 'BEST ' + best;
+  setTimeout(() => { if (state === 'over') showOverlay(gameOverOverlay); }, 700);
+}
+function togglePause() {
+  if (state === 'playing') { state = 'paused'; showOverlay(pauseOverlay); sfx.click(); }
+  else if (state === 'paused') { state = 'playing'; showOverlay(null); sfx.click(); }
+}
+
+$('playBtn').addEventListener('click', startGame);
+$('restartBtn').addEventListener('click', startGame);
+
+// ---------------------------------------------------------------- input
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+  if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    if (state === 'playing') tryJump();
+    else if (state === 'start') startGame();
+  }
+  if (e.code === 'KeyP' || e.code === 'Escape') togglePause();
+  if (e.code === 'KeyM') muteBtn.click();
+});
+window.addEventListener('keyup', (e) => {
+  if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+  if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+});
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  game.dragging = true; game.dragPX = e.clientX;
+});
+window.addEventListener('pointermove', (e) => {
+  if (!game.dragging || state !== 'playing') return;
+  const dx = e.clientX - game.dragPX;
+  game.dragPX = e.clientX;
+  game.targetX += dx * 0.045;
+});
+window.addEventListener('pointerup', () => { game.dragging = false; });
+
+function tryJump() {
+  if (game.cooldown > 0 || !game.grounded) return;
+  game.vy = JUMP_VEL;
+  game.grounded = false;
+  game.boostTimer = BOOST_TIME;
+  game.cooldown = JUMP_CD;
+  sfx.jump();
+  burst(ship.position, COL.cyan, 18, 3);
+}
+
+// ---------------------------------------------------------------- spawning
+function spawnObstacle() {
+  const free = obstacles.filter(o => !o.active);
+  if (!free.length) return;
+  const o = free[Math.floor(Math.random() * free.length)];
+  const lane = (Math.random() * 2 - 1) * (TRACK_HALF - o.hw - 1);
+  o.mesh.position.set(o.type === 'gate' ? 0 : lane, 0, SPAWN_Z);
+  o.active = true;
+  o.mesh.visible = true;
+}
+function spawnOrbLine() {
+  const n = 3 + Math.floor(Math.random() * 3);
+  const x = (Math.random() * 2 - 1) * (TRACK_HALF - 2);
+  const high = Math.random() < 0.3;
+  for (let i = 0; i < n; i++) {
+    const free = orbs.filter(o => !o.active);
+    if (!free.length) break;
+    const o = free[Math.floor(Math.random() * free.length)];
+    const arc = high ? Math.sin((i / Math.max(n - 1, 1)) * Math.PI) * 2.2 : 0;
+    o.mesh.position.set(x, 1.6 + arc, SPAWN_Z - i * 6);
+    o.active = true;
+    o.mesh.visible = true;
+  }
+}
+
+// ---------------------------------------------------------------- collisions
+function hitObstacle(o) {
+  const px = ship.position.x, py = game.shipY;
+  if (o.type === 'gate') {
+    // two pillars centered at mesh.position.x ± (gap+0.55)
+    const gapCenter = o.mesh.position.x;
+    const pillarX = o.hw - 0.55; // offset of pillar center from gate center (approx, uses stored hw=gap+1.2)
+    const centers = [gapCenter - pillarX, gapCenter + pillarX];
+    for (const cx of centers) {
+      if (Math.abs(px - cx) < 1.1 && py < o.h - 0.4) return true;
+    }
+    return false;
+  }
+  return Math.abs(px - o.mesh.position.x) < o.hw + 0.9 && py < o.h - 0.35;
+}
+
+// ---------------------------------------------------------------- update loop
+const clock = new THREE.Clock();
+let gridScroll = 0;
+
+function update(dt) {
+  game.elapsed += dt;
+  const targetSpeed = Math.min(BASE_SPEED + game.elapsed * SPEED_GAIN * 60, MAX_SPEED);
+  game.speed += (targetSpeed - game.speed) * dt * 0.6;
+  const boost = game.boostTimer > 0 ? 1.55 : 1;
+  game.boostTimer = Math.max(0, game.boostTimer - dt);
+  const worldSpeed = game.speed * boost;
+
+  // steering
+  let steerInput = 0;
+  if (keys.left) steerInput -= 1;
+  if (keys.right) steerInput += 1;
+  if (steerInput !== 0) game.targetX += steerInput * 26 * dt;
+  game.targetX = Math.max(-TRACK_HALF, Math.min(TRACK_HALF, game.targetX));
+  const prevX = ship.position.x;
+  ship.position.x += (game.targetX - ship.position.x) * Math.min(1, dt * 7);
+  game.steer = (ship.position.x - prevX) / Math.max(dt, 0.0001);
+
+  // jump / gravity
+  game.cooldown = Math.max(0, game.cooldown - dt);
+  if (!game.grounded) {
+    game.vy += GRAVITY * dt;
+    game.shipY += game.vy * dt;
+    if (game.shipY <= 0) { game.shipY = 0; game.vy = 0; game.grounded = true; }
+  }
+  const bob = Math.sin(game.elapsed * 5) * 0.06;
+  ship.position.y = 0.9 + game.shipY + bob;
+
+  // banking
+  const bankTarget = Math.max(-0.85, Math.min(0.85, -game.steer * 0.055));
+  ship.rotation.z += (bankTarget - ship.rotation.z) * Math.min(1, dt * 8);
+  ship.rotation.x += ((game.grounded ? 0 : -0.12) - ship.rotation.x) * Math.min(1, dt * 6);
+  ship.rotation.y += (game.steer * 0.012 - ship.rotation.y) * Math.min(1, dt * 6);
+
+  // thrusters
+  const thrustColor = game.boostTimer > 0 ? COL.magenta : COL.cyan;
+  const emit = game.boostTimer > 0 ? 4 : 2;
+  for (let i = 0; i < emit; i++) {
+    const side = i % 2 === 0 ? -0.7 : 0.7;
+    spawnParticle(
+      ship.position.x + side + (Math.random() - 0.5) * 0.2,
+      ship.position.y - 0.05,
+      ship.position.z + 1.5,
+      (Math.random() - 0.5) * 1.5, (Math.random() - 0.5) * 1.5,
+      8 + Math.random() * 6,
+      thrustColor, 0.35 + Math.random() * 0.25
+    );
+  }
+
+  // scroll world
+  const move = worldSpeed * dt;
+  gridScroll += move;
+  gridTex.offset.y = gridScroll / 8; // texture tile covers 1280/160 = 8 world units
+  stars.rotation.y += dt * 0.008;
+
+  for (const p of pylons) {
+    p.position.z += move;
+    if (p.position.z > KILL_Z) p.position.z -= 40 * 12;
+  }
+
+  // spawn obstacles by distance travelled
+  game.spawnDist += move;
+  if (game.spawnDist >= game.nextSpawn) {
+    game.spawnDist = 0;
+    game.nextSpawn = Math.max(16, 34 - worldSpeed * 0.09);
+    spawnObstacle();
+    if (worldSpeed > 70 && Math.random() < 0.35) spawnObstacle();
+  }
+  game.orbDist += move;
+  if (game.orbDist >= game.nextOrb) {
+    game.orbDist = 0;
+    game.nextOrb = 30 + Math.random() * 40;
+    spawnOrbLine();
+  }
+
+  // move + collide obstacles
+  for (const o of obstacles) {
+    if (!o.active) continue;
+    o.mesh.position.z += move;
+    if (o.mesh.position.z > KILL_Z) { o.active = false; o.mesh.visible = false; continue; }
+    if (Math.abs(o.mesh.position.z - PLAYER_Z) < 1.6 && hitObstacle(o)) { gameOver(); return; }
+  }
+
+  // move + collect orbs
+  game.comboTimer -= dt;
+  if (game.comboTimer <= 0 && game.combo > 0) game.combo = 0;
+  for (const o of orbs) {
+    if (!o.active) continue;
+    o.mesh.position.z += move;
+    o.mesh.rotation.x += dt * 3;
+    o.mesh.rotation.y += dt * 4;
+    if (o.mesh.position.z > KILL_Z) { o.active = false; o.mesh.visible = false; continue; }
+    const dx = o.mesh.position.x - ship.position.x;
+    const dy = o.mesh.position.y - ship.position.y;
+    const dz = o.mesh.position.z - PLAYER_Z;
+    if (dx * dx + dy * dy + dz * dz < 4.4) {
+      o.active = false; o.mesh.visible = false;
+      game.combo++;
+      game.comboTimer = 5;
+      game.score += 50 * multiplier();
+      sfx.orb();
+      burst(o.mesh.position, COL.yellow, 26, 5);
+    }
+  }
+
+  // score
+  game.score += worldSpeed * dt * 0.6 * multiplier();
+
+  // camera follow + shake
+  const camTargetX = ship.position.x * 0.55;
+  camera.position.x += (camTargetX - camera.position.x) * Math.min(1, dt * 5);
+  camera.position.y += ((5.2 + game.shipY * 0.3) - camera.position.y) * Math.min(1, dt * 5);
+  if (game.shake > 0) {
+    game.shake = Math.max(0, game.shake - dt * 1.6);
+    const s = game.shake * game.shake * 0.9;
+    camera.position.x += (Math.random() - 0.5) * s;
+    camera.position.y += (Math.random() - 0.5) * s;
+  }
+  camera.lookAt(ship.position.x * 0.7, 1.6 + game.shipY * 0.4, -30);
+
+  // dynamic lights ride with the ship
+  shipLight.position.set(ship.position.x, ship.position.y + 2.5, ship.position.z - 4);
+  shipLight.intensity = 60 + Math.sin(game.elapsed * 9) * 14 + (game.boostTimer > 0 ? 50 : 0);
+  rearLight.position.set(ship.position.x, ship.position.y + 1, ship.position.z + 4);
+
+  // HUD
+  scoreEl.textContent = Math.floor(game.score);
+  speedEl.textContent = Math.round(worldSpeed * 4.2) + ' km/h';
+  const m = multiplier();
+  comboEl.style.opacity = game.combo > 0 ? '1' : '0';
+  comboEl.textContent = 'COMBO x' + m.toFixed(1);
+  cooldownFill.style.width = ((1 - game.cooldown / JUMP_CD) * 100) + '%';
+}
+
+function renderFrame(dt) {
+  updateParticles(dt);
+  // idle ship bob on menus
+  if (state === 'start' || state === 'over') {
+    ship.position.y = 0.9 + Math.sin(performance.now() * 0.002) * 0.15;
+    ship.rotation.z = Math.sin(performance.now() * 0.0012) * 0.12;
+    for (let i = 0; i < 1; i++) {
+      spawnParticle(
+        ship.position.x + (i === 0 ? -0.7 : 0.7), ship.position.y - 0.05, ship.position.z + 1.5,
+        0, 0, 6, COL.cyan, 0.3
+      );
+    }
+    stars.rotation.y += dt * 0.01;
+  }
+  renderer.render(scene, camera);
+}
+
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (state === 'playing') update(dt);
+  renderFrame(dt);
+});
+
+showOverlay(startOverlay);
+</script>
+</body>
+</html>

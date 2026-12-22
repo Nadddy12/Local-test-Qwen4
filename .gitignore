@@ -1,0 +1,7 @@
+.godot/
+.gud/
+.claude/
+__pycache__/
+*.log
+*.gguf
+.env

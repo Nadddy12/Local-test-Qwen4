@@ -1,0 +1,18 @@
+Create a polished, playable 3D Neon Endless Hover-Racer game in a single index.html file in the current folder using Three.js loaded from a CDN.
+
+Strict rules:
+- Do NOT download Three.js, do NOT run npm install, and do NOT create package.json or node_modules.
+- Load Three.js via a <script type="importmap"> pointing "three" to "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" and use <script type="module"> with `import * as THREE from 'three';`.
+- Use only procedural Three.js geometry, materials, lights, and fog (no external image, font, or .glb files).
+
+Game requirements:
+- Sleek procedural 3D hovercraft player ship that smoothly banks/tilts when steering left/right (Arrow keys, A/D, or mouse drag) and can jump/boost (Spacebar) with a cooldown bar.
+- Endless neon cyber-track with glowing grid lines, distance fog, animated starfield sky, and dynamic lighting.
+- Incoming 3D neon obstacles/gates to dodge and spinning glowing energy orbs to collect for combo multipliers, with speed gradually scaling up over time.
+- Particle thrusters behind the ship, particle burst on orb pickup and crash, brief camera shake on crash, and synthesized Web Audio sound effects (with a Mute toggle).
+- Clean HUD overlay (Score, Best Score saved in localStorage, Speed, Combo, Pause with P/Esc), plus polished Start and Game Over overlays with Play/Restart buttons.
+- Responsive canvas that resizes cleanly with the browser window.
+
+Verification:
+- Write a small verify.js Node script that extracts the <script type="module"> block from index.html to a temporary file, runs `node --check` on it to verify zero ES-module syntax errors, cleans up the temp file, and also checks that the jsDelivr Three.js CDN URL is present and no local node_modules were created.
+- Run `node verify.js` and fix any issues until it passes.

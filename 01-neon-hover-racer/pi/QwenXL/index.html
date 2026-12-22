@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NEON HOVER — Endless Hover-Racer</title>
+<style>
+  :root {
+    --cyan: #22e6ff;
+    --magenta: #ff3df2;
+    --amber: #ffc857;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #05010f; }
+  body { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: #eafcff; }
+  #game { position: fixed; inset: 0; display: block; touch-action: none; }
+
+  /* ---------- HUD ---------- */
+  #hud {
+    position: fixed; top: 0; left: 0; right: 0;
+    display: flex; justify-content: space-between; align-items: flex-start;
+    padding: 14px 18px; pointer-events: none; z-index: 5;
+    text-shadow: 0 0 8px rgba(34,230,255,.8);
+  }
+  .hud-block { display: flex; flex-direction: column; gap: 4px; }
+  .hud-label { font-size: 11px; letter-spacing: 3px; opacity: .65; text-transform: uppercase; }
+  .hud-value { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #hud-right { text-align: right; align-items: flex-end; }
+  #hud-combo .hud-value { color: var(--amber); text-shadow: 0 0 10px rgba(255,200,87,.9); }
+  #cooldown-wrap {
+    position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
+    width: 220px; height: 10px; border: 1px solid rgba(34,230,255,.55);
+    border-radius: 6px; background: rgba(10,10,30,.55); z-index: 5;
+    box-shadow: 0 0 12px rgba(34,230,255,.35); overflow: hidden; pointer-events: none;
+  }
+  #cooldown-fill {
+    height: 100%; width: 100%;
+    background: linear-gradient(90deg, var(--cyan), var(--magenta));
+    box-shadow: 0 0 10px var(--cyan);
+    transition: width .08s linear;
+  }
+  #cooldown-label {
+    position: fixed; bottom: 36px; left: 50%; transform: translateX(-50%);
+    font-size: 10px; letter-spacing: 3px; opacity: .6; z-index: 5; pointer-events: none;
+  }
+  #btn-mute {
+    position: fixed; top: 14px; right: 18px; z-index: 20;
+    background: rgba(10,10,30,.6); color: var(--cyan);
+    border: 1px solid rgba(34,230,255,.6); border-radius: 8px;
+    padding: 6px 12px; font-size: 12px; letter-spacing: 2px; cursor: pointer;
+    text-shadow: 0 0 8px rgba(34,230,255,.8);
+  }
+  #btn-mute:hover { background: rgba(34,230,255,.15); }
+  #btn-mute.muted { color: #778; border-color: #556; text-shadow: none; }
+
+  /* ---------- Overlays ---------- */
+  .overlay {
+    position: fixed; inset: 0; z-index: 10;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 18px; text-align: center;
+    background: radial-gradient(ellipse at center, rgba(20,5,50,.55), rgba(3,0,12,.88));
+    backdrop-filter: blur(3px);
+  }
+  .overlay.hidden { display: none; }
+  .title {
+    font-size: clamp(38px, 8vw, 84px); font-weight: 800; letter-spacing: 8px;
+    background: linear-gradient(90deg, var(--cyan), var(--magenta));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 0 18px rgba(34,230,255,.65));
+  }
+  .subtitle { font-size: 14px; letter-spacing: 4px; opacity: .75; max-width: 560px; line-height: 1.9; }
+  .subtitle b { color: var(--cyan); }
+  .big-stat { font-size: 40px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .neon-btn {
+    font-size: 18px; letter-spacing: 5px; font-weight: 700; cursor: pointer;
+    color: #041018; background: linear-gradient(90deg, var(--cyan), #7af0ff);
+    border: none; border-radius: 10px; padding: 14px 46px;
+    box-shadow: 0 0 24px rgba(34,230,255,.75), 0 0 60px rgba(34,230,255,.3);
+    transition: transform .12s ease, box-shadow .12s ease;
+  }
+  .neon-btn:hover { transform: scale(1.06); box-shadow: 0 0 34px rgba(34,230,255,1), 0 0 90px rgba(34,230,255,.45); }
+  #pause-overlay { background: rgba(3,0,12,.6); }
+  #pause-overlay .title { font-size: clamp(30px, 6vw, 60px); }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <div class="hud-block">
+    <span class="hud-label">Score</span>
+    <span class="hud-value" id="hud-score">0</span>
+    <span class="hud-label" id="hud-best-label">Best 0</span>
+  </div>
+  <div class="hud-block" id="hud-right">
+    <span class="hud-label">Speed</span>
+    <span class="hud-value" id="hud-speed">0</span>
+    <div id="hud-combo"><span class="hud-value" id="hud-combo-val">x1</span></div>
+  </div>
+</div>
+
+<div id="cooldown-label">BOOST / JUMP — SPACE</div>
+<div id="cooldown-wrap"><div id="cooldown-fill"></div></div>
+<button id="btn-mute">SOUND: ON</button>
+
+<div class="overlay" id="overlay-start">
+  <div class="title">NEON&nbsp;HOVER</div>
+  <div class="subtitle">
+    ENDLESS HOVER-RACER PROTOCOL v2.5<br><br>
+    <b>&#9664; &#9654;</b> or <b>A / D</b> or <b>MOUSE DRAG</b> — STEER<br>
+    <b>SPACE</b> — JUMP + BOOST &nbsp;&nbsp; <b>P / ESC</b> — PAUSE &nbsp;&nbsp; <b>M</b> — MUTE<br>
+    DODGE THE RED BARRIERS · GRAB THE ENERGY ORBS FOR COMBO
+  </div>
+  <button class="neon-btn" id="btn-play">PLAY</button>
+</div>
+
+<div class="overlay hidden" id="overlay-gameover">
+  <div class="title" style="filter: drop-shadow(0 0 18px rgba(255,61,242,.7));">SIGNAL LOST</div>
+  <div class="subtitle">FINAL SCORE</div>
+  <div class="big-stat" id="final-score">0</div>
+  <div class="subtitle" id="final-best">BEST 0</div>
+  <button class="neon-btn" id="btn-restart">RESTART</button>
+</div>
+
+<div class="overlay hidden" id="pause-overlay">
+  <div class="title">PAUSED</div>
+  <div class="subtitle">PRESS <b>P</b> OR <b>ESC</b> TO RESUME</div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+/* ============================================================
+   NEON HOVER — endless hover-racer (all procedural)
+   ============================================================ */
+
+// ---------- DOM ----------
+const $ = (id) => document.getElementById(id);
+const canvas = $('game');
+const hudScore = $('hud-score'), hudBest = $('hud-best-label'), hudSpeed = $('hud-speed'),
+      hudCombo = $('hud-combo-val'), cooldownFill = $('cooldown-fill');
+const overlayStart = $('overlay-start'), overlayOver = $('overlay-gameover'),
+      overlayPause = $('pause-overlay');
+const finalScore = $('final-score'), finalBest = $('final-best');
+const btnMute = $('btn-mute');
+
+// ---------- Renderer / Scene / Camera ----------
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+
+const scene = new THREE.Scene();
+const BG = new THREE.Color(0x05010f);
+scene.background = BG;
+scene.fog = new THREE.Fog(BG, 60, 230);
+
+const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 600);
+camera.position.set(0, 5.4, 10.5);
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ---------- Lights ----------
+scene.add(new THREE.AmbientLight(0x334466, 0.7));
+const keyLight = new THREE.DirectionalLight(0x88bbff, 1.1);
+keyLight.position.set(6, 12, 4);
+scene.add(keyLight);
+const shipLight = new THREE.PointLight(0x22e6ff, 18, 40, 1.8);
+scene.add(shipLight);
+const rimLight = new THREE.PointLight(0xff3df2, 30, 120, 1.6);
+rimLight.position.set(0, 8, -60);
+scene.add(rimLight);
+
+// ---------- Track constants ----------
+const TRACK_HALF = 10;      // playable half width
+const SPAWN_Z = -190;       // where obstacles appear
+const CELL = 10;            // grid cell size (for scroll wrap)
+
+// ---------- Ground + grid ----------
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(500, 500),
+  new THREE.MeshStandardMaterial({ color: 0x070313, roughness: 0.9, metalness: 0.2 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -0.05;
+scene.add(ground);
+
+const grid = new THREE.GridHelper(400, 40, 0x22e6ff, 0x1a2a66);
+grid.material.transparent = true;
+grid.material.opacity = 0.55;
+scene.add(grid);
+
+// Neon side rails
+const railMat = new THREE.MeshStandardMaterial({ color: 0x12041f, emissive: 0xff3df2, emissiveIntensity: 1.6, roughness: 0.4 });
+const railGeo = new THREE.BoxGeometry(0.35, 0.5, 420);
+for (const sx of [-1, 1]) {
+  const rail = new THREE.Mesh(railGeo, railMat);
+  rail.position.set(sx * (TRACK_HALF + 2.2), 0.25, -140);
+  scene.add(rail);
+}
+
+// Horizon sun (pure geometry glow disc)
+const sun = new THREE.Mesh(
+  new THREE.CircleGeometry(46, 48),
+  new THREE.MeshBasicMaterial({ color: 0xff2fb0, fog: false, transparent: true, opacity: 0.85 })
+);
+sun.position.set(0, 16, -340);
+scene.add(sun);
+const sunHalo = new THREE.Mesh(
+  new THREE.CircleGeometry(66, 48),
+  new THREE.MeshBasicMaterial({ color: 0xff2fb0, fog: false, transparent: true, opacity: 0.18 })
+);
+sunHalo.position.set(0, 16, -341);
+scene.add(sunHalo);
+
+// ---------- Starfield ----------
+const starGeo = new THREE.BufferGeometry();
+{
+  const N = 1600, pos = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) {
+    const r = 380 + Math.random() * 120;
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(THREE.MathUtils.randFloat(-0.15, 1));
+    pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+    pos[i * 3 + 1] = Math.abs(r * Math.cos(phi)) + 4;
+    pos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+  }
+  starGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+}
+const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({
+  color: 0xbfe9ff, size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0.9, fog: false
+}));
+scene.add(stars);
+
+// ---------- Player ship (procedural) ----------
+const ship = new THREE.Group();
+{
+  const hullMat = new THREE.MeshStandardMaterial({ color: 0x101828, metalness: 0.85, roughness: 0.3, emissive: 0x0a1a33, emissiveIntensity: 0.6 });
+  const neonMat = new THREE.MeshStandardMaterial({ color: 0x062030, emissive: 0x22e6ff, emissiveIntensity: 2.2, roughness: 0.3 });
+
+  const body = new THREE.Mesh(new THREE.ConeGeometry(0.72, 3.2, 6), hullMat);
+  body.rotation.x = -Math.PI / 2; // nose toward -Z
+  ship.add(body);
+
+  const cockpit = new THREE.Mesh(new THREE.SphereGeometry(0.34, 16, 12), neonMat);
+  cockpit.scale.set(1, 0.6, 1.6);
+  cockpit.position.set(0, 0.32, -0.2);
+  ship.add(cockpit);
+
+  const wingGeo = new THREE.BoxGeometry(1.7, 0.09, 1.0);
+  for (const sx of [-1, 1]) {
+    const wing = new THREE.Mesh(wingGeo, hullMat);
+    wing.position.set(sx * 1.15, -0.05, 0.75);
+    wing.rotation.z = sx * -0.18;
+    wing.rotation.y = sx * 0.35;
+    ship.add(wing);
+    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.14), neonMat);
+    tip.position.set(sx * 1.85, -0.02, 1.0);
+    ship.add(tip);
+  }
+
+  const engineGeo = new THREE.CylinderGeometry(0.22, 0.28, 0.8, 10);
+  engineGeo.rotateX(Math.PI / 2);
+  for (const sx of [-1, 1]) {
+    const eng = new THREE.Mesh(engineGeo, hullMat);
+    eng.position.set(sx * 0.55, 0, 1.35);
+    ship.add(eng);
+  }
+  const glowMat = new THREE.MeshBasicMaterial({ color: 0x66f6ff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+  const glow = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 10), glowMat);
+  glow.position.set(0, 0, 1.7);
+  glow.name = 'engineGlow';
+  ship.add(glow);
+}
+ship.position.set(0, 1.0, 0);
+scene.add(ship);
+
+// ---------- Thruster particles ----------
+const THRUST_N = 220;
+const thrustGeo = new THREE.BufferGeometry();
+const thrustPos = new Float32Array(THRUST_N * 3);
+const thrustVel = new Float32Array(THRUST_N * 3);
+const thrustLife = new Float32Array(THRUST_N);
+for (let i = 0; i < THRUST_N; i++) thrustLife[i] = Math.random() * 0.4;
+thrustGeo.setAttribute('position', new THREE.BufferAttribute(thrustPos, 3));
+const thrustPoints = new THREE.Points(thrustGeo, new THREE.PointsMaterial({
+  color: 0x33ddff, size: 0.32, transparent: true, opacity: 0.85,
+  blending: THREE.AdditiveBlending, depthWrite: false
+}));
+scene.add(thrustPoints);
+
+function respawnThruster(i, extra) {
+  const sx = (i % 2 === 0 ? -1 : 1) * 0.55;
+  thrustPos[i * 3] = ship.position.x + sx + (Math.random() - 0.5) * 0.15;
+  thrustPos[i * 3 + 1] = ship.position.y + (Math.random() - 0.5) * 0.12;
+  thrustPos[i * 3 + 2] = ship.position.z + 1.75;
+  const back = 14 + Math.random() * 10 + extra * 18;
+  thrustVel[i * 3] = (Math.random() - 0.5) * 2.5;
+  thrustVel[i * 3 + 1] = (Math.random() - 0.5) * 1.2;
+  thrustVel[i * 3 + 2] = back;
+  thrustLife[i] = 0.25 + Math.random() * 0.35;
+}
+
+// ---------- Burst pool ----------
+const bursts = [];
+function burst(x, y, z, color, count = 90, spread = 14) {
+  const geo = new THREE.BufferGeometry();
+  const pos = new Float32Array(count * 3);
+  const vel = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
+    const t = Math.random() * Math.PI * 2, p = Math.acos(THREE.MathUtils.randFloatSpread(2));
+    const s = spread * (0.3 + Math.random() * 0.7);
+    vel[i * 3] = Math.sin(p) * Math.cos(t) * s;
+    vel[i * 3 + 1] = Math.abs(Math.cos(p)) * s * 0.8;
+    vel[i * 3 + 2] = Math.sin(p) * Math.sin(t) * s;
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const mat = new THREE.PointsMaterial({
+    color, size: 0.45, transparent: true, opacity: 1,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  });
+  const pts = new THREE.Points(geo, mat);
+  scene.add(pts);
+  bursts.push({ pts, vel, life: 0.9, maxLife: 0.9 });
+}
+function updateBursts(dt) {
+  for (let i = bursts.length - 1; i >= 0; i--) {
+    const b = bursts[i];
+    b.life -= dt;
+    if (b.life <= 0) {
+      scene.remove(b.pts);
+      b.pts.geometry.dispose();
+      b.pts.material.dispose();
+      bursts.splice(i, 1);
+      continue;
+    }
+    const p = b.pts.geometry.attributes.position.array;
+    for (let j = 0; j < p.length; j += 3) {
+      p[j] += b.vel[j] * dt;
+      p[j + 1] += b.vel[j + 1] * dt;
+      p[j + 2] += b.vel[j + 2] * dt;
+      b.vel[j + 1] -= 9 * dt;
+    }
+    b.pts.geometry.attributes.position.needsUpdate = true;
+    b.pts.material.opacity = b.life / b.maxLife;
+  }
+}
+
+// ---------- Shared obstacle / orb resources ----------
+const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+const hazardMat = new THREE.MeshStandardMaterial({ color: 0x2a0210, emissive: 0xff2244, emissiveIntensity: 1.7, roughness: 0.35, metalness: 0.4 });
+const hazardEdgeMat = new THREE.MeshBasicMaterial({ color: 0xff8899, wireframe: true, transparent: true, opacity: 0.5 });
+const orbGeo = new THREE.SphereGeometry(0.5, 14, 12);
+const orbMat = new THREE.MeshStandardMaterial({ color: 0x03312a, emissive: 0x3dffc8, emissiveIntensity: 2.4, roughness: 0.2 });
+const orbHaloMat = new THREE.MeshBasicMaterial({ color: 0x3dffc8, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false });
+const pylonGeo = new THREE.CylinderGeometry(0.12, 0.2, 5, 6);
+const pylonMat = new THREE.MeshStandardMaterial({ color: 0x0a0a20, emissive: 0x6644ff, emissiveIntensity: 1.4 });
+
+const obstacles = []; // { mesh, x, hw, hd, top }
+const orbs = [];      // { group }
+const pylons = [];
+
+function spawnHazardBlock() {
+  const w = 2 + Math.random() * 3;
+  const h = 1.6 + Math.random() * 1.6;
+  const x = THREE.MathUtils.randFloatSpread(2 * (TRACK_HALF - w / 2 - 0.5));
+  const mesh = new THREE.Mesh(boxGeo, hazardMat);
+  mesh.scale.set(w, h, 1.2);
+  mesh.position.set(x, h / 2, SPAWN_Z);
+  const edge = new THREE.Mesh(boxGeo, hazardEdgeMat);
+  edge.scale.copy(mesh.scale).multiplyScalar(1.02);
+  edge.position.copy(mesh.position);
+  mesh.add(edge);
+  edge.position.set(0, 0, 0);
+  scene.add(mesh);
+  obstacles.push({ mesh, x, hw: w / 2 + 0.9, hd: 0.6 + 0.9, top: h });
+}
+
+function spawnGate() {
+  const gap = 5.2;
+  const cx = THREE.MathUtils.randFloat(-(TRACK_HALF - gap / 2 - 1), TRACK_HALF - gap / 2 - 1);
+  const group = new THREE.Group();
+  const pillarGeoH = 7;
+  for (const sx of [-1, 1]) {
+    const px = cx + sx * (gap / 2 + 0.7);
+    const pillar = new THREE.Mesh(boxGeo, hazardMat);
+    pillar.scale.set(1.4, pillarGeoH, 1.4);
+    pillar.position.set(px, pillarGeoH / 2, 0);
+    group.add(pillar);
+  }
+  const bar = new THREE.Mesh(boxGeo, hazardMat);
+  bar.scale.set(gap + 2.8, 1.2, 1.4);
+  bar.position.set(cx, pillarGeoH + 0.6, 0);
+  group.add(bar);
+  group.position.z = SPAWN_Z;
+  scene.add(group);
+  obstacles.push({ mesh: group, x: cx, hw: gap / 2, hd: 0.7 + 0.9, top: 99, isGate: true });
+}
+
+function spawnOrbs() {
+  const n = 3 + Math.floor(Math.random() * 3);
+  const x = THREE.MathUtils.randFloatSpread(2 * (TRACK_HALF - 2));
+  const arc = Math.random() < 0.5;
+  for (let i = 0; i < n; i++) {
+    const g = new THREE.Group();
+    const core = new THREE.Mesh(orbGeo, orbMat);
+    const halo = new THREE.Mesh(orbGeo, orbHaloMat);
+    halo.scale.setScalar(1.9);
+    g.add(core); g.add(halo);
+    const y = 1.0 + (arc ? Math.sin((i / (n - 1)) * Math.PI) * 2.2 : Math.random() * 0.6);
+    g.position.set(x, y, SPAWN_Z - i * 4);
+    scene.add(g);
+    orbs.push(g);
+  }
+}
+
+let pylonAcc = 0;
+function spawnPylons(worldSpeed, dt) {
+  pylonAcc += worldSpeed * dt;
+  while (pylonAcc > 34) {
+    pylonAcc -= 34;
+    for (const sx of [-1, 1]) {
+      const p = new THREE.Mesh(pylonGeo, pylonMat);
+      p.position.set(sx * (TRACK_HALF + 4.5), 2.5, SPAWN_Z - 10);
+      scene.add(p);
+      pylons.push(p);
+    }
+  }
+}
+
+function clearWorld() {
+  for (const o of obstacles) scene.remove(o.mesh);
+  for (const o of orbs) scene.remove(o);
+  for (const p of pylons) scene.remove(p);
+  obstacles.length = 0; orbs.length = 0; pylons.length = 0;
+}
+
+// ---------- Audio (synthesized Web Audio) ----------
+const AudioSys = {
+  ctx: null, master: null, engineOsc: null, engineGain: null, noiseBuf: null, muted: false,
+  ensure() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      this.ctx = new AC();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = this.muted ? 0 : 0.5;
+      this.master.connect(this.ctx.destination);
+      // engine hum
+      this.engineOsc = this.ctx.createOscillator();
+      this.engineOsc.type = 'sawtooth';
+      this.engineOsc.frequency.value = 55;
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass'; lp.frequency.value = 320;
+      this.engineGain = this.ctx.createGain();
+      this.engineGain.gain.value = 0;
+      this.engineOsc.connect(lp); lp.connect(this.engineGain); this.engineGain.connect(this.master);
+      this.engineOsc.start();
+      // noise buffer for crashes/boosts
+      const len = this.ctx.sampleRate * 0.6;
+      this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const d = this.noiseBuf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+  },
+  setEngine(level, boost) {
+    if (!this.ctx) return;
+    this.engineGain.gain.setTargetAtTime(level * 0.06, this.ctx.currentTime, 0.1);
+    this.engineOsc.frequency.setTargetAtTime(45 + level * 70 + (boost ? 40 : 0), this.ctx.currentTime, 0.1);
+  },
+  blip(freq, dur, type = 'square', vol = 0.25, slideTo = null) {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(this.master);
+    o.start(t); o.stop(t + dur + 0.02);
+  },
+  pickup(combo) {
+    const base = 620 + Math.min(combo, 10) * 60;
+    this.blip(base, 0.09, 'square', 0.2);
+    setTimeout(() => this.blip(base * 1.5, 0.12, 'square', 0.18), 60);
+  },
+  boostSfx() {
+    if (!this.ctx || this.muted || !this.noiseBuf) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass'; bp.frequency.setValueAtTime(400, t);
+    bp.frequency.exponentialRampToValueAtTime(3200, t + 0.45);
+    bp.Q.value = 2;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.3, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+    src.connect(bp); bp.connect(g); g.connect(this.master);
+    src.start(t); src.stop(t + 0.55);
+  },
+  crashSfx() {
+    if (!this.ctx || this.muted || !this.noiseBuf) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.setValueAtTime(2400, t);
+    lp.frequency.exponentialRampToValueAtTime(120, t + 0.6);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.6, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.7);
+    src.connect(lp); lp.connect(g); g.connect(this.master);
+    src.start(t); src.stop(t + 0.75);
+    this.blip(180, 0.5, 'sawtooth', 0.3, 40);
+  },
+  toggleMute() {
+    this.muted = !this.muted;
+    if (this.master) this.master.gain.value = this.muted ? 0 : 0.5;
+    btnMute.textContent = this.muted ? 'SOUND: OFF' : 'SOUND: ON';
+    btnMute.classList.toggle('muted', this.muted);
+  }
+};
+btnMute.addEventListener('click', () => { AudioSys.ensure(); AudioSys.toggleMute(); });
+
+// ---------- Input ----------
+const keys = Object.create(null);
+let dragging = false, lastDragX = 0;
+
+window.addEventListener('keydown', (e) => {
+  if (['Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
+  if (e.repeat) return;
+  keys[e.code] = true;
+  if (e.code === 'KeyM') AudioSys.toggleMute();
+  if ((e.code === 'KeyP' || e.code === 'Escape') && state === 'playing') togglePause();
+  if (e.code === 'Space' && state === 'playing' && !paused) tryBoostJump();
+});
+window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+canvas.addEventListener('pointerdown', (e) => { dragging = true; lastDragX = e.clientX; });
+window.addEventListener('pointerup', () => { dragging = false; });
+window.addEventListener('pointermove', (e) => {
+  if (dragging && state === 'playing' && !paused) {
+    targetX += (e.clientX - lastDragX) * 0.055;
+    targetX = THREE.MathUtils.clamp(targetX, -TRACK_HALF, TRACK_HALF);
+    lastDragX = e.clientX;
+  }
+});
+
+// ---------- Game state ----------
+const BEST_KEY = 'neonHoverBest';
+let state = 'menu';           // menu | playing | gameover
+let paused = false;
+let score = 0, combo = 1, comboTimer = 0;
+let best = parseInt(localStorage.getItem(BEST_KEY) || '0', 10) || 0;
+let elapsed = 0, spawnTimer = 0;
+let targetX = 0, jumpY = 0, vy = 0, grounded = true;
+let boostTimer = 0, boostCd = 0;
+const BOOST_CD = 4.0, BOOST_TIME = 1.15, JUMP_V = 13.5, GRAVITY = 32;
+let shake = 0;
+const BASE_SPEED = 26, SPEED_ACCEL = 0.9, MAX_SPEED = 82;
+
+hudBest.textContent = 'Best ' + best;
+
+function resetGame() {
+  clearWorld();
+  score = 0; combo = 1; comboTimer = 0; elapsed = 0; spawnTimer = 0.8;
+  targetX = 0; jumpY = 0; vy = 0; grounded = true;
+  boostTimer = 0; boostCd = 0; shake = 0;
+  ship.position.set(0, 1.0, 0);
+  ship.rotation.set(0, 0, 0);
+  ship.visible = true;
+  camera.position.set(0, 5.4, 10.5);
+  camera.fov = 70; camera.updateProjectionMatrix();
+  pylonAcc = 0;
+}
+
+function tryBoostJump() {
+  if (boostCd > 0) return;
+  boostCd = BOOST_CD;
+  boostTimer = BOOST_TIME;
+  AudioSys.boostSfx();
+  if (grounded) { vy = JUMP_V; grounded = false; }
+  burst(ship.position.x, ship.position.y - 0.4, ship.position.z + 1.5, 0x66f6ff, 40, 8);
+}
+
+function togglePause() {
+  paused = !paused;
+  overlayPause.classList.toggle('hidden', !paused);
+  AudioSys.setEngine(paused ? 0 : 1, false);
+}
+
+function crash() {
+  state = 'gameover';
+  AudioSys.crashSfx();
+  AudioSys.setEngine(0, false);
+  burst(ship.position.x, ship.position.y, ship.position.z, 0xff3355, 160, 18);
+  burst(ship.position.x, ship.position.y, ship.position.z, 0xffc857, 90, 12);
+  shake = 1.0;
+  ship.visible = false;
+  if (Math.floor(score) > best) {
+    best = Math.floor(score);
+    localStorage.setItem(BEST_KEY, String(best));
+  }
+  finalScore.textContent = Math.floor(score).toLocaleString();
+  finalBest.textContent = 'BEST ' + best.toLocaleString();
+  hudBest.textContent = 'Best ' + best.toLocaleString();
+  setTimeout(() => overlayOver.classList.remove('hidden'), 700);
+}
+
+$('btn-play').addEventListener('click', () => {
+  AudioSys.ensure();
+  resetGame();
+  state = 'playing';
+  overlayStart.classList.add('hidden');
+});
+$('btn-restart').addEventListener('click', () => {
+  AudioSys.ensure();
+  resetGame();
+  state = 'playing';
+  overlayOver.classList.add('hidden');
+});
+
+// ---------- Main loop ----------
+const clock = new THREE.Clock();
+let bank = 0, steerVis = 0;
+
+function worldSpeed() {
+  const speed = Math.min(MAX_SPEED, BASE_SPEED + elapsed * SPEED_ACCEL);
+  return { speed, mult: boostTimer > 0 ? 1.75 : 1 };
+}
+
+function update(dt) {
+  elapsed += dt;
+  const { speed, mult } = worldSpeed();
+  const ws = speed * mult;
+
+  // --- steering ---
+  let steer = 0;
+  if (keys['ArrowLeft'] || keys['KeyA']) steer -= 1;
+  if (keys['ArrowRight'] || keys['KeyD']) steer += 1;
+  if (steer !== 0) {
+    targetX = THREE.MathUtils.clamp(targetX + steer * 26 * dt, -TRACK_HALF, TRACK_HALF);
+  }
+  ship.position.x = THREE.MathUtils.lerp(ship.position.x, targetX, 1 - Math.pow(0.0001, dt));
+
+  // --- jump physics ---
+  if (!grounded) {
+    vy -= GRAVITY * dt;
+    jumpY += vy * dt;
+    if (jumpY <= 0) { jumpY = 0; vy = 0; grounded = true; }
+  }
+  ship.position.y = 1.0 + jumpY + Math.sin(elapsed * 3.2) * 0.06;
+
+  // --- banking / tilt ---
+  steerVis = THREE.MathUtils.lerp(steerVis, steer, 1 - Math.pow(0.001, dt));
+  const dx = ship.position.x - targetX;
+  bank = THREE.MathUtils.lerp(bank, steerVis * 0.55 - dx * 0.06, 1 - Math.pow(0.0005, dt));
+  ship.rotation.z = bank;
+  ship.rotation.y = steerVis * 0.22;
+  ship.rotation.x = grounded ? 0 : THREE.MathUtils.clamp(vy * -0.03, -0.35, 0.35);
+
+  // --- boost timers / camera kick ---
+  boostTimer -= dt; boostCd -= dt;
+  const targetFov = boostTimer > 0 ? 80 : 70;
+  camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 1 - Math.pow(0.002, dt));
+  camera.updateProjectionMatrix();
+
+  // --- scroll world ---
+  grid.position.z = (grid.position.z + ws * dt) % CELL;
+  spawnPylons(ws, dt);
+  for (let i = pylons.length - 1; i >= 0; i--) {
+    pylons[i].position.z += ws * dt;
+    if (pylons[i].position.z > 15) { scene.remove(pylons[i]); pylons.splice(i, 1); }
+  }
+
+  // --- spawn ---
+  spawnTimer -= dt;
+  if (spawnTimer <= 0) {
+    const interval = Math.max(0.5, 1.35 - elapsed * 0.011);
+    spawnTimer = interval;
+    const roll = Math.random();
+    if (roll < 0.34) spawnGate();
+    else if (roll < 0.72) spawnHazardBlock();
+    else spawnOrbs();
+    if (roll >= 0.34 && roll < 0.72 && Math.random() < 0.4) spawnOrbs();
+  }
+
+  // --- obstacles move + collide ---
+  for (let i = obstacles.length - 1; i >= 0; i--) {
+    const o = obstacles[i];
+    o.mesh.position.z += ws * dt;
+    if (o.mesh.position.z > 16) { scene.remove(o.mesh); obstacles.splice(i, 1); continue; }
+    // collision when near ship z
+    if (Math.abs(o.mesh.position.z) < o.hd && ship.position.y - 0.5 < o.top) {
+      if (o.isGate) {
+        if (Math.abs(ship.position.x - o.x) > o.hw - 0.55) { crash(); return; }
+      } else {
+        if (Math.abs(ship.position.x - o.x) < o.hw && jumpY < o.top - 0.3) { crash(); return; }
+      }
+    }
+  }
+
+  // --- orbs ---
+  for (let i = orbs.length - 1; i >= 0; i--) {
+    const g = orbs[i];
+    g.position.z += ws * dt;
+    g.rotation.y += 3 * dt;
+    g.rotation.x += 1.7 * dt;
+    const pulse = 1 + Math.sin(elapsed * 6 + i) * 0.12;
+    g.children[1].scale.setScalar(1.9 * pulse);
+    if (g.position.z > 16) { scene.remove(g); orbs.splice(i, 1); continue; }
+    const dxo = g.position.x - ship.position.x;
+    const dyo = g.position.y - ship.position.y;
+    const dzo = g.position.z - ship.position.z;
+    if (dxo * dxo + dyo * dyo + dzo * dzo < 2.1) {
+      scene.remove(g); orbs.splice(i, 1);
+      combo = Math.min(combo + 1, 10);
+      comboTimer = 5;
+      score += 100 * combo;
+      AudioSys.pickup(combo);
+      burst(g.position.x, g.position.y, g.position.z, 0x3dffc8, 60, 10);
+    }
+  }
+
+  // --- combo decay ---
+  if (combo > 1) {
+    comboTimer -= dt;
+    if (comboTimer <= 0) combo = Math.max(1, combo - 1), comboTimer = 5;
+  }
+
+  // --- score ---
+  score += ws * dt * 0.6 * (mult > 1 ? 2 : 1);
+
+  // --- thrusters ---
+  const boostExtra = boostTimer > 0 ? 1 : 0;
+  for (let i = 0; i < THRUST_N; i++) {
+    thrustLife[i] -= dt;
+    if (thrustLife[i] <= 0) { respawnThruster(i, boostExtra); continue; }
+    thrustPos[i * 3] += thrustVel[i * 3] * dt;
+    thrustPos[i * 3 + 1] += thrustVel[i * 3 + 1] * dt;
+    thrustPos[i * 3 + 2] += thrustVel[i * 3 + 2] * dt;
+  }
+  thrustGeo.attributes.position.needsUpdate = true;
+  const glowMesh = ship.getObjectByName('engineGlow');
+  if (glowMesh) glowMesh.scale.setScalar(1 + Math.sin(elapsed * 22) * 0.15 + boostExtra * 0.9);
+
+  // --- env animation ---
+  stars.rotation.y += dt * 0.008;
+  sun.material.opacity = 0.75 + Math.sin(elapsed * 1.4) * 0.1;
+  rimLight.position.z = -60 + Math.sin(elapsed * 0.5) * 20;
+
+  // --- camera ---
+  shake = Math.max(0, shake - dt * 1.6);
+  const shx = (Math.random() - 0.5) * shake * 1.4;
+  const shy = (Math.random() - 0.5) * shake * 1.4;
+  camera.position.x = THREE.MathUtils.lerp(camera.position.x, ship.position.x * 0.55 + shx, 1 - Math.pow(0.0001, dt));
+  camera.position.y = 5.4 + jumpY * 0.25 + shy;
+  camera.position.z = 10.5;
+  camera.lookAt(ship.position.x * 0.8 + shx * 0.5, 1.4 + jumpY * 0.35 + shy * 0.5, -12);
+
+  // --- lights / audio / HUD ---
+  shipLight.position.set(ship.position.x, ship.position.y + 1.5, ship.position.z + 1);
+  shipLight.intensity = 18 + boostExtra * 20;
+  AudioSys.setEngine(1, boostTimer > 0);
+
+  hudScore.textContent = Math.floor(score).toLocaleString();
+  hudSpeed.textContent = Math.floor(speed) + ' u/s';
+  hudCombo.textContent = 'x' + combo;
+  const cdPct = Math.max(0, Math.min(1, 1 - boostCd / BOOST_CD)) * 100;
+  cooldownFill.style.width = cdPct + '%';
+
+  updateBursts(dt);
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (state === 'playing' && !paused) {
+    update(dt);
+  } else {
+    // idle ambience
+    stars.rotation.y += dt * 0.008;
+    grid.position.z = (grid.position.z + dt * 6) % CELL;
+    updateBursts(dt);
+    if (state === 'gameover') {
+      shake = Math.max(0, shake - dt * 1.6);
+      camera.position.x += (Math.random() - 0.5) * shake;
+      camera.position.y += (Math.random() - 0.5) * shake;
+      camera.lookAt(ship.position.x * 0.5, 1.2, -12);
+    } else if (state === 'menu') {
+      camera.position.x = Math.sin(performance.now() * 0.0004) * 1.2;
+      camera.lookAt(0, 1.4, -12);
+      ship.position.y = 1.0 + Math.sin(performance.now() * 0.002) * 0.08;
+    }
+  }
+  renderer.render(scene, camera);
+}
+animate();
+</script>
+</body>
+</html>
