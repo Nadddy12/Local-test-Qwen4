@@ -40,6 +40,32 @@ A hands-on local AI benchmark testing **Qwen4-35B-A3B** (35B Mixture-of-Experts,
 ## 3. Test 1 — Neon Hover-Racer (Single-Prompt Three.js 3D Web Game)
 
 - **Prompt:** [`01-neon-hover-racer/prompt.txt`](./01-neon-hover-racer/prompt.txt) — build a playable, zero-build-step Three.js 3D endless hover-racer (`index.html`) + automated verification script (`verify.js`).
+
+<details>
+<summary><strong>View exact Test 1 prompt (Neon Hover-Racer)</strong></summary>
+
+```text
+Create a polished, playable 3D Neon Endless Hover-Racer game in a single index.html file in the current folder using Three.js loaded from a CDN.
+
+Strict rules:
+- Do NOT download Three.js, do NOT run npm install, and do NOT create package.json or node_modules.
+- Load Three.js via a <script type="importmap"> pointing "three" to "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" and use <script type="module"> with `import * as THREE from 'three';`.
+- Use only procedural Three.js geometry, materials, lights, and fog (no external image, font, or .glb files).
+
+Game requirements:
+- Sleek procedural 3D hovercraft player ship that smoothly banks/tilts when steering left/right (Arrow keys, A/D, or mouse drag) and can jump/boost (Spacebar) with a cooldown bar.
+- Endless neon cyber-track with glowing grid lines, distance fog, animated starfield sky, and dynamic lighting.
+- Incoming 3D neon obstacles/gates to dodge and spinning glowing energy orbs to collect for combo multipliers, with speed gradually scaling up over time.
+- Particle thrusters behind the ship, particle burst on orb pickup and crash, brief camera shake on crash, and synthesized Web Audio sound effects (with a Mute toggle).
+- Clean HUD overlay (Score, Best Score saved in localStorage, Speed, Combo, Pause with P/Esc), plus polished Start and Game Over overlays with Play/Restart buttons.
+- Responsive canvas that resizes cleanly with the browser window.
+
+Verification:
+- Write a small verify.js Node script that extracts the <script type="module"> block from index.html to a temporary file, runs `node --check` on it to verify zero ES-module syntax errors, cleans up the temp file, and also checks that the jsDelivr Three.js CDN URL is present and no local node_modules were created.
+- Run `node verify.js` and fix any issues until it passes.
+```
+
+</details>
 - **Results:**
   - **Claude Code (`UD-IQ4_XS`)** & **Hermes (`UD-IQ4_XS`)** produced noticeably richer visuals, smoother gameplay, and cleaner code structure than **Pi** on the exact same model.
   - **Pi (`UD-IQ4_XS` vs. `UD-Q4_K_XL`):** Both quants produced working games (`index.html` + `verify.js`), confirming `UD-IQ4_XS` delivers comparable quality at ~35–40% higher throughput on 32 GB RAM.
@@ -53,6 +79,28 @@ A hands-on local AI benchmark testing **Qwen4-35B-A3B** (35B Mixture-of-Experts,
 1. **GIMP 3.2:** Generate a 512×512 dark metallic sci-fi panel texture (`crate_tex.png`) with glowing cyan circuit lines.
 2. **Blender 5.3:** Model and UV-map a beveled sci-fi pedestal textured with `crate_tex.png` plus a floating faceted glowing cyan crystal (`crystal_pedestal.glb`).
 3. **Godot 4.8:** Wire `project.godot`, `Main.tscn`, and a GDScript that loads the GLB, configures dark studio lighting + HDR bloom, frames the camera, and smoothly rotates & bobs the crystal.
+
+<details>
+<summary><strong>View Test 2 prompt specification (Crystal Pedestal 3D Pipeline)</strong></summary>
+
+```text
+Build a complete 3-app 3D showcase pipeline in the current working directory using GIMP 3.2, Blender 5.3, and Godot 4.8:
+
+1. Texture (GIMP 3.2 -> crate_tex.png):
+   - Generate a 512x512 dark metallic sci-fi panel texture with glowing cyan circuit lines and export it as crate_tex.png.
+
+2. 3D Model (Blender 5.3 -> crystal_pedestal.glb):
+   - Model a beveled sci-fi pedestal UV-mapped and textured with crate_tex.png (metallic/roughness materials).
+   - Add a floating faceted glowing cyan crystal (emissive material) hovering above the pedestal.
+   - Export the complete scene as crystal_pedestal.glb.
+
+3. Game Engine Scene (Godot 4.8 -> project.godot, Main.tscn, GDScript):
+   - Create a Godot 4.8 project (project.godot), main scene (Main.tscn), and GDScript that loads crystal_pedestal.glb.
+   - Configure a dark studio environment with dramatic lighting and HDR bloom/glow.
+   - Frame the camera cleanly on the pedestal and animate the crystal so it smoothly rotates and bobs continuously.
+```
+
+</details>
 
 | Harness | Duration | Execution Strategy | Visual / Engineering Outcome |
 | :--- | :---: | :--- | :--- |
